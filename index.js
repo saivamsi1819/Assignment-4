@@ -4,6 +4,8 @@ const openapi = require("./openapi.json");
 const {pool , initDatabase } = require("./db") ;
 const {getTasks , getTaskId , insertTask , findTask , updateTask , deleteTask} = require("./taskQueries") ;
 
+const supabase = require('./supabaseClient.js') ;  // importing the supabase object 
+
 const app = express();
 const PORT = 3000;
 
@@ -180,6 +182,8 @@ app.delete("/tasks/:id", async(req, res) => {
 async function start(){
   try{
     await initDatabase() ;
+
+    console.log("Server running and connected to Supabase."); 
 
     app.listen(PORT,()=>{
       console.log(`App is listening to port ${PORT}`);
