@@ -1,0 +1,13 @@
+node_modules
+npm-debug.log
+.env
+.env.local
+.env.development
+.env.production
+.old_db.js
+.git
+.gitignore
+Dockerfile
+compose.yaml
+README.md
+docs
