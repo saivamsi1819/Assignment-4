@@ -5,6 +5,9 @@ const {pool , initDatabase } = require("./db") ;
 const {getTasks , getTaskId , insertTask , findTask , updateTask , deleteTask} = require("./taskQueries") ;
 
 const supabase = require('./supabaseClient.js') ;  // importing the supabase object 
+const authenticateToken = require("./authMiddleware"); // auth middleware 
+const { createClient } = require("@supabase/supabase-js");
+const revokedTokens = require("./revokedTokens");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -240,6 +243,14 @@ app.post("/auth/login", async (req, res) => {
     }
 });
 
+// LOGOUT ROUTE
+app.post("/auth/logout", authenticateToken, (req, res) => {
+    const token = req.headers.authorization.substring(7).trim();
+
+    revokedTokens.add(token);
+
+    return res.status(204).send();
+});
 
 // Public route
 app.get("/public/info", (req, res) => {
@@ -248,48 +259,23 @@ app.get("/public/info", (req, res) => {
     });
 });
 
-// Protected route (Stage 2: token presence check only)
-app.get("/protected/profile", async(req, res) => {
-    const authHeader = req.headers.authorization;
+// protected route stage 4
 
-    if (!authHeader || !authHeader.startsWith("Bearer ")) {
-        return res.status(401).json({
-            error: "Access token required"
-        });
-    }
-
-    const token = authHeader.substring(7).trim();
-
-    if (!token) {
-        return res.status(401).json({
-            error: "Access token required"
-        });
-    }
-
-    try {
-      const {data , error } = await supabase.auth.getUser(token) ;
-
-      if(error || !data.user){
-        return res.status(401).json({
-          error : "Invalid or expired token"
-        })
-      }
-
-      return res.status(200).json({
+app.get("/protected/profile", authenticateToken, (req, res) => {
+    return res.status(200).json({
         user: {
-          id : data.user.id ,
-          email: data.user.email ,
-          created_at: data.user.created_at
+            id: req.user.id,
+            email: req.user.email,
+            created_at: req.user.created_at
         }
-      });
-    } catch(err){
-      console.error("Token verification failed:", err) ;
-      return res.status(401).json({
-        error : "Invalid or expired token"
-      });
-    }
+    });
 });
-
+// another protected route
+app.get("/protected/dashboard", authenticateToken, (req, res) => {
+    return res.status(200).json({
+        message: `Welcome ${req.user.email} to your dashboard!`
+    });
+});
 
 // --------------------------------------------------
 // STAGE - 1 
