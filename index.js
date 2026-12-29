@@ -7,7 +7,7 @@ const {getTasks , getTaskId , insertTask , findTask , updateTask , deleteTask} =
 const supabase = require('./supabaseClient.js') ;  // importing the supabase object 
 
 const app = express();
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
 
 app.use("/docs", swaggerUi.serve, swaggerUi.setup(openapi));
 
@@ -20,13 +20,6 @@ const describe = {
 const status = { status: "ok" };
 
 app.use(express.json()); // middleware  
-
-// -------------------------------
-// testing postgres database ;
-// app.get("/test", async(req,res)=>{
-//   const tasks = await pool.query("SELECT * FROM tasks");
-//   res.json(tasks.rows) ;
-// });
 
 // --------------------------------------------------
 // STAGE - 2 -- moved queries into taskQueries.js
@@ -176,6 +169,76 @@ app.delete("/tasks/:id", async(req, res) => {
   }
 });
 
+// CREATING THE SIGNUP ROUTE --- 
+app.post("/auth/signup" , async (req, res)=>{
+  try {
+    const {email , password} = req.body ;
+    if(!email || !password){
+      return res.status(400).json({
+        error : "Email and Password are mandatory"
+      }) ;
+    }
+
+    const {data , error} = await supabase.auth.signUp({
+      email , 
+      password 
+    });
+
+    if(error){
+      return res.status(400).json({
+        error : error.message
+      });
+    }
+
+    return res.status(201).json({
+      user : data.user
+    });
+
+  } catch(err){
+    console.error(err) ;
+
+    return res.status(500).json({
+      error : "Failed to Create user"
+    }) ;
+  }
+});
+
+//CREATING LOGIN ROUTE
+app.post("/auth/login", async (req, res) => {
+    try {
+        const { email, password } = req.body;
+
+        if (!email || !password) {
+            return res.status(400).json({
+                error: "Email and password are required"
+            });
+        }
+
+        const { data, error } =
+            await supabase.auth.signInWithPassword({
+                email,
+                password
+            });
+
+        if (error || !data.session) {
+            return res.status(401).json({
+                error: "Invalid login credentials"
+            });
+        }
+
+        return res.status(200).json({
+            access_token: data.session.access_token,
+            refresh_token: data.session.refresh_token
+        });
+
+    } catch (error) {
+        console.error(error);
+
+        return res.status(500).json({
+            error: "Failed to login"
+        });
+    }
+});
 
 // --------------------------------------------------
 // STAGE - 1 
