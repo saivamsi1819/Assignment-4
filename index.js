@@ -243,13 +243,51 @@ app.post("/auth/login", async (req, res) => {
     }
 });
 
-// LOGOUT ROUTE
-app.post("/auth/logout", authenticateToken, (req, res) => {
-    const token = req.headers.authorization.substring(7).trim();
+// LOGOUT ROUTE: validate even on retries, then revoke this exact caller token.
+app.post("/auth/logout", async (req, res) => {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !/^Bearer\s+\S+$/i.test(authHeader)) {
+        return res.status(401).json({ error: "Access token required" });
+    }
 
-    revokedTokens.add(token);
+    const token = authHeader.replace(/^Bearer\s+/i, "");
+    try {
+        const { data, error } = await supabase.auth.getUser(token);
+        if (error || !data.user) {
+            return res.status(401).json({ error: "Invalid or expired token" });
+        }
 
-    return res.status(204).send();
+        if (await revokedTokens.isRevoked(token)) {
+            return res.status(204).end();
+        }
+
+        const payload = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8"));
+        if (!Number.isInteger(payload.exp) || payload.exp * 1000 <= Date.now()) {
+            return res.status(401).json({ error: "Invalid or expired token" });
+        }
+        await revokedTokens.reserve(token, new Date(payload.exp * 1000));
+
+        // Supabase Auth SDK: admin.signOut(jwt, scope) sends this exact JWT
+        // as Authorization to POST /logout?scope=local (verified in installed SDK).
+        const { error: revokeError } = await supabase.auth.admin.signOut(token, "local");
+        if (revokeError) {
+            await revokedTokens.clearPending(token);
+            console.error("Supabase session revocation failed:", revokeError);
+            return res.status(502).json({ error: "Unable to revoke Supabase session" });
+        }
+
+        try {
+            await revokedTokens.markRevoked(token);
+        } catch (dbError) {
+            console.error("Persistent token revocation failed:", dbError);
+            return res.status(503).json({ error: "Unable to persist token revocation" });
+        }
+
+        return res.status(204).end();
+    } catch (err) {
+        console.error("Logout failed:", err);
+        return res.status(502).json({ error: "Unable to revoke Supabase session" });
+    }
 });
 
 // Public route

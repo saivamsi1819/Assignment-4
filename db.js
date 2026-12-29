@@ -39,6 +39,19 @@ async function initDatabase() {
         );
     `);
 
+    await pool.query(`
+        CREATE TABLE IF NOT EXISTS revoked_access_tokens (
+            token_hash CHAR(64) PRIMARY KEY,
+            expires_at TIMESTAMPTZ NOT NULL,
+            revoked_at TIMESTAMPTZ,
+            status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'revoked'))
+        );
+        ALTER TABLE revoked_access_tokens ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'revoked';
+        ALTER TABLE revoked_access_tokens ADD COLUMN IF NOT EXISTS revoked_at TIMESTAMPTZ DEFAULT NOW();
+        CREATE INDEX IF NOT EXISTS revoked_access_tokens_expires_at_idx
+            ON revoked_access_tokens (expires_at);
+    `);
+
     // Check whether the table already contains tasks
     const result = await pool.query(`
         SELECT * FROM tasks;

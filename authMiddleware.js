@@ -18,13 +18,6 @@ async function authenticateToken(req, res, next) {
         });
     }
 
-    // check token is in revoked list
-    if (revokedTokens.has(token)) {
-    return res.status(401).json({
-        error: "Invalid or expired token"
-    });
-}
-
     try {
         const { data, error } = await supabase.auth.getUser(token);
 
@@ -34,7 +27,12 @@ async function authenticateToken(req, res, next) {
             });
         }
 
+        if (await revokedTokens.isRevoked(token)) {
+            return res.status(401).json({ error: "Invalid or expired token" });
+        }
+
         req.user = data.user;
+        req.accessToken = token;
 
         next();
 
